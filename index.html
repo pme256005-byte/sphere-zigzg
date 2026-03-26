@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Zigzag Sphere | Mini Kinetic</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #050510;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: system-ui, 'Segoe UI', monospace;
+        }
+        /* responsive container – small and centered */
+        .sphere-container {
+            width: min(85vw, 85vh, 480px);
+            height: min(85vw, 85vh, 480px);
+            margin: 1rem;
+            border-radius: 32px;
+            background: radial-gradient(circle at 30% 20%, #0a0a2a, #010110);
+            box-shadow: 0 20px 35px rgba(0,0,0,0.5), 0 0 0 2px rgba(100,150,255,0.2) inset, 0 0 15px rgba(0,200,255,0.2);
+            overflow: hidden;
+            position: relative;
+            cursor: pointer;
+            transition: box-shadow 0.2s ease;
+        }
+        .sphere-container:hover {
+            box-shadow: 0 25px 40px rgba(0,0,0,0.6), 0 0 0 3px rgba(80,180,255,0.4) inset;
+        }
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            border-radius: inherit;
+        }
+        /* optional tiny label – minimal */
+        .credit {
+            position: absolute;
+            bottom: 8px;
+            right: 12px;
+            color: rgba(180,200,255,0.5);
+            font-size: 10px;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 10;
+            background: rgba(0,0,0,0.3);
+            padding: 2px 8px;
+            border-radius: 20px;
+            backdrop-filter: blur(2px);
+        }
+        @media (max-width: 500px) {
+            .sphere-container {
+                width: 92vw;
+                height: 92vw;
+                border-radius: 24px;
+            }
+        }
+    </style>
+    <!-- import Three.js core -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js"
+            }
+        }
+    </script>
+</head>
+<body>
+<div class="sphere-container">
+    <div class="credit">⚡ ZIGZAG SPHERE</div>
+</div>
+
+<script type="module">
+    import * as THREE from 'three';
+
+    // ---- get container element for responsive sizing ----
+    const container = document.querySelector('.sphere-container');
+    
+    // ---- setup scene (darker deep space) ----
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x010118);
+    scene.fog = new THREE.FogExp2(0x010118, 0.012);
+    
+    // ---- camera: will adjust aspect later ----
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
+    camera.position.set(2.6, 1.4, 3.8);
+    camera.lookAt(0, 0, 0);
+    
+    // ---- renderer: attach to container ----
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+    
+    // ---- lighting (soft but dramatic) ----
+    const ambient = new THREE.AmbientLight(0x22223b);
+    scene.add(ambient);
+    const keyLight = new THREE.DirectionalLight(0xffcc99, 0.9);
+    keyLight.position.set(1.5, 2.0, 1.2);
+    scene.add(keyLight);
+    const fillLight = new THREE.PointLight(0x4488ff, 0.4);
+    fillLight.position.set(-1, 0.8, 1.5);
+    scene.add(fillLight);
+    const rimLight = new THREE.PointLight(0xff6699, 0.5);
+    rimLight.position.set(1.2, -0.8, -1.8);
+    scene.add(rimLight);
+    
+    // ---- main group (rotates together) ----
+    const sphereGroup = new THREE.Group();
+    scene.add(sphereGroup);
+    
+    // ---- base wireframe sphere (ghost) ----
+    const wireGeo = new THREE.SphereGeometry(1.0, 56, 42);
+    const wireMat = new THREE.MeshStandardMaterial({
+        color: 0x4a8cff,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.22,
+        emissive: 0x112244
+    });
+    const coreSphere = new THREE.Mesh(wireGeo, wireMat);
+    sphereGroup.add(coreSphere);
+    
+    // ---- subtle aura glow ----
+    const auraGeo = new THREE.SphereGeometry(1.02, 32, 32);
+    const auraMat = new THREE.MeshBasicMaterial({
+        color: 0x3377ee,
+        transparent: true,
+        opacity: 0.07,
+        side: THREE.BackSide
+    });
+    const aura = new THREE.Mesh(auraGeo, auraMat);
+    sphereGroup.add(aura);
+    
+    // ========== ZIGZAG GENERATION (sharp triangular wave) ==========
+    const radius = 1.03;
+    const cycles = 3.2;
+    const zigAmplitude = 1.02;
+    const segments = 720;   // smooth line
+    
+    const positions = [];
+    
+    const triangleWave = (t) => {
+        let frac = t - Math.floor(t);
+        return frac < 0.5 ? 2 * frac : 2 * (1 - frac);
+    };
+    
+    const equatorRef = Math.PI / 2;
+    
+    for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const azimuth = t * Math.PI * 2 * cycles;
+        const zigRaw = triangleWave(t * cycles);
+        const zigFactor = (zigRaw * 2) - 1;  // -1 .. 1
+        let phi = equatorRef + zigFactor * zigAmplitude;
+        phi = Math.max(0.2, Math.min(Math.PI - 0.2, phi));
+        
+        const x = radius * Math.sin(phi) * Math.cos(azimuth);
+        const y = radius * Math.cos(phi);
+        const z = radius * Math.sin(phi) * Math.sin(azimuth);
+        positions.push(x, y, z);
+    }
+    
+    const lineGeometry = new THREE.BufferGeometry();
+    lineGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    
+    // main zigzag (hot pink)
+    const mainLineMat = new THREE.LineBasicMaterial({ color: 0xff3366 });
+    const zigzagLine = new THREE.Line(lineGeometry, mainLineMat);
+    sphereGroup.add(zigzagLine);
+    
+    // secondary glow line (cyan)
+    const glowLineMat = new THREE.LineBasicMaterial({ color: 0x33ccff, transparent: true, opacity: 0.55 });
+    const glowLine = new THREE.Line(lineGeometry, glowLineMat);
+    sphereGroup.add(glowLine);
+    
+    // sparkling points along the zigzag (tiny)
+    const pointGeo = new THREE.BufferGeometry();
+    pointGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    const pointMat = new THREE.PointsMaterial({
+        color: 0xffaa77,
+        size: 0.024,
+        transparent: true,
+        blending: THREE.AdditiveBlending
+    });
+    const zigzagPoints = new THREE.Points(pointGeo, pointMat);
+    sphereGroup.add(zigzagPoints);
+    
+    // ---- extra floating dust particles (minimal but magical) ----
+    const dustCount = 800;
+    const dustPositions = [];
+    for (let i = 0; i < dustCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phiDust = Math.acos(2 * Math.random() - 1);
+        const r = 0.96 + Math.random() * 0.38;
+        const dx = r * Math.sin(phiDust) * Math.cos(theta);
+        const dy = r * Math.cos(phiDust);
+        const dz = r * Math.sin(phiDust) * Math.sin(theta);
+        dustPositions.push(dx, dy, dz);
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dustPositions), 3));
+    const dustMat = new THREE.PointsMaterial({ color: 0x88aaff, size: 0.011, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending });
+    const starDust = new THREE.Points(dustGeo, dustMat);
+    sphereGroup.add(starDust);
+    
+    // ---- simple starfield background (responsive, but attached to scene) ----
+    const starCount = 1400;
+    const starPos = [];
+    for (let i = 0; i < starCount; i++) {
+        starPos.push((Math.random() - 0.5) * 180);
+        starPos.push((Math.random() - 0.5) * 100);
+        starPos.push((Math.random() - 0.5) * 70 - 30);
+    }
+    const starFieldGeo = new THREE.BufferGeometry();
+    starFieldGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(starPos), 3));
+    const starMatBg = new THREE.PointsMaterial({ color: 0xffffff, size: 0.065, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending });
+    const starField = new THREE.Points(starFieldGeo, starMatBg);
+    scene.add(starField);
+    
+    // ---- one elegant thin ring (extra flow) ----
+    const ringGeo = new THREE.TorusGeometry(1.07, 0.008, 80, 400);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x44aaff, emissive: 0x115588, transparent: true, opacity: 0.35 });
+    const accentRing = new THREE.Mesh(ringGeo, ringMat);
+    accentRing.rotation.x = Math.PI / 2.2;
+    sphereGroup.add(accentRing);
+    
+    // ---- animation variables ----
+    let time = 0;
+    
+    // ---- responsive resize handler ----
+    function handleResize() {
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        renderer.setSize(width, height);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+    }
+    
+    window.addEventListener('resize', () => {
+        handleResize();
+    });
+    
+    // initial call
+    handleResize();
+    
+    // ---- animate: smooth rotation + tiny pulses ----
+    function animate() {
+        requestAnimationFrame(animate);
+        time += 0.013;
+        
+        // main group rotation – hypnotic zigzag spin
+        sphereGroup.rotation.y = time * 0.48;
+        sphereGroup.rotation.x = Math.sin(time * 0.27) * 0.08;
+        sphereGroup.rotation.z = Math.sin(time * 0.19) * 0.06;
+        
+        // ring individual movement
+        accentRing.rotation.z += 0.004;
+        accentRing.rotation.y += 0.002;
+        
+        // background starfield slow drift
+        starField.rotation.y += 0.0004;
+        starField.rotation.x += 0.0003;
+        
+        // dust particles gentle float
+        starDust.rotation.y -= 0.0008;
+        starDust.rotation.x += 0.0005;
+        
+        // dynamic point size pulsing (electric feel)
+        pointMat.size = 0.022 + Math.sin(time * 4.5) * 0.008;
+        dustMat.size = 0.01 + Math.sin(time * 3.2) * 0.005;
+        
+        // subtle line color shifting
+        const glowHue = (Math.sin(time * 0.6) * 0.1) + 0.55;
+        glowLineMat.color.setHSL(0.55 + Math.sin(time * 0.5) * 0.05, 1.0, 0.62);
+        mainLineMat.color.setHSL(0.98, 1.0, 0.6);
+        
+        // micro camera motion (breathe)
+        camera.position.x += (0 - camera.position.x) * 0.025;
+        camera.position.y += (Math.sin(time * 0.21) * 0.04 - camera.position.y) * 0.025;
+        camera.lookAt(0, 0, 0);
+        
+        renderer.render(scene, camera);
+    }
+    
+    animate();
+    
+    // small console flare
+    console.log('⚡ mini zigzag sphere · responsive & compact');
+</script>
+</body>
+</html>
